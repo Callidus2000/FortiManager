@@ -3,7 +3,7 @@
 	RootModule        = 'FortigateManager.psm1'
 
 	# Version number of this module.
-	ModuleVersion     = '3.1.0'
+	ModuleVersion     = '3.2.0'
 
 	# ID used to uniquely identify this module
 	GUID              = '6c74c0d7-80cf-4bef-8fe1-19ac4a89c438'
@@ -46,6 +46,7 @@
 		'Add-FMAdomRevision'
 		'Add-FMFirewallPolicy'
 		'Add-FMFirewallService'
+		'Add-FMFirewallServiceGroup'
 		'Add-FMInterface'
 		'Connect-FM'
 		'Convert-FMIpAddressToMaskLength'
@@ -67,6 +68,7 @@
 		'Get-FMFirewallPolicy'
 		'Get-FMFirewallScope'
 		'Get-FMFirewallService'
+		'Get-FMFirewallServiceGroup'
 		'Get-FMInterface'
 		'Get-FMLastConnection'
 		'Get-FMLog'
@@ -84,6 +86,7 @@
 		'New-FMObjDynamicAddressMapping'
 		'New-FMObjFirewallPolicy'
 		'New-FMObjFirewallService'
+		'New-FMObjFirewallServiceGroup'
 		'New-FMObjInterface'
 		'Publish-FMAdomChange'
 		'Remove-FMAddress'
@@ -101,6 +104,7 @@
 		'Update-FMAddressGroupMember'
 		'Update-FMFirewallPolicy'
 		'Update-FMFirewallService'
+		'Update-FMFirewallServiceGroup'
 		'Update-FMInterface'
 
 		'Get-FMALogSearchStatus'

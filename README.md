@@ -183,7 +183,7 @@ New plan:
   * The prior copied rules would target specific VDOMs
 
 ### Part three
-As the module has the ability to read/create/add Firewall policy rules, why not import the new global rules directly from excel? No problem, just had to implement the functions around Firewall Services (**Get/Add/Update-FMFirewallService**). Voila, every necessary task can be automated.
+As the module has the ability to read/create/add Firewall policy rules, why not import the new global rules directly from excel? No problem, just had to implement the functions around Firewall Services (**Get/Add/Update-FMFirewallService**). Voila, every necessary task can be automated. Firewall service groups can likewise be queried, added, and updated with **Get/Add/Update-FMFirewallServiceGroup**, using **New-FMObjFirewallServiceGroup** to build group objects.
 
 ### Part four
 I needed detailed log access which is handled by a Forti Analyzer instance in our company. As the API structure is the same as for the manager I added the `Search-FMALog` function to this module in release v3.0.0.
