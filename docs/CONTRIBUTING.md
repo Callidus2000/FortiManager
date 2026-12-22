@@ -70,7 +70,7 @@ You need the module `PSUtil` for the following helper functions.
 ### Creating the function Add-FMAddress
 Take a look at the existing function:
 
-![Add-FMAddress](_img/Add-FMAddress-code.png)
+![Add-FMAddress](_img/Add-FMAddress-code.png?raw=true)
 
 And now the deep look at the parts to be exchanged/modified if using it as an template:
 * Main parameter is an array of addresses which should be added (line 7)
@@ -131,7 +131,7 @@ InModuleScope fortigatemanager {Convert-FMApi2HashTable}
 ```
 
 and past the new clipboard content into an empty powershell file. After formatting it (I like VSCode) it should look like this:
-![New-FMObj-code](_img/New-FMObj-code.png)
+![New-FMObj-code](_img/New-FMObj-code.png?raw=true)
 
 Now all you have to do is
 * Name the new function correctly (*New-FMObjAddress* for example, line 1)
@@ -143,16 +143,16 @@ As a result you can create new objects by invoking a regular powershell function
 
 ### Further use of `Convert-FMApi2HashTable`
 You can although use the helper function for creating parameters of `Get-/Add-/...` functions. Take the `/pm/config/adom/{adom}/obj/firewall/address (get)` as an example, especially the params-block from the example value:
-![Address-Parameter](_img/Get-FMAddress-json.png)
+![Address-Parameter](_img/Get-FMAddress-json.png?raw=true)
 
 Copy it to the clipboard and run again
 ```Powershell
 InModuleScope fortigatemanager {Convert-FMApi2HashTable}
 ```
 The resulting dummy code
-![Dummy Code](_img/Dummy-Get-Address-code.png)
+![Dummy Code](_img/Dummy-Get-Address-code.png?raw=true)
 contains main parts for the real getter function:
-![Real Code](_img/Get-FMAddress-code.png)
+![Real Code](_img/Get-FMAddress-code.png?raw=true)
 
 Dummy-Lines -> Real-Function-Lines
 * 4-19 -> 9-26 (function parameters)
@@ -174,16 +174,22 @@ to get
 ```
 as new Clipboard Content.
 
-<!-- ## Pester tests
-The module does use pester for general and functional tests. The general tests are provided by [PSModuleDevelopment](https://github.com/PowershellFrameworkCollective/PSModuleDevelopment) and perform checks like *"is the help well written and complete"*. This results in more than 3500 automatic tests over all.
+## Pester tests
+The module does use pester for general and functional tests. The general tests are provided by [PSModuleDevelopment](https://github.com/PowershellFrameworkCollective/PSModuleDevelopment) and perform checks like *"is the help well written and complete"*. This results in more than 6300 automatic tests over all.
 
 If you create a new function please provide a corresponding pester test within the `\FortiManager\tests\functions` directory. A pester tests should
-* Setup the test environment in a clean state, e.g.
-  * Create a new pester data room
-* Teardown/remove the test environment as a last step, e.g.
-  * Delete created datarooms
+* Setup the test environment in a clean state
+* Teardown/remove the test environment as a last step
 
-If you have only created a Getter function without the corresponding Create/Remove counterparts you will not be able to perform this clean testing. If this happens please either provide the additional functions or [create an issue](https://github.com/Callidus2000/FortiManager/issues) at the GitHub project page. An example is currently [Issue 4 - Implement pester tests for Get-FortiManagerAuthConfigAD](https://github.com/Callidus2000/FortiManager/issues/4) -->
+If you have only created a Getter function without the corresponding Create/Remove counterparts you will not be able to perform this clean testing. If this happens please either provide the additional functions or [create an issue](https://github.com/Callidus2000/FortiManager/issues) at the GitHub project page. 
+
+Running the tests depends on a a few configuration settings which has to be set as a PSFConfigValue. If you want to set those and store them use the following:
+```Powershell
+Set-PSFConfig -Module 'FortigateManager' -Name 'pester.adom' -Value "ThisIsAnID" -Description "The Test ADOM" -AllowDelete -PassThru | Register-PSFConfig
+Set-PSFConfig -Module 'FortigateManager' -Name 'pester.packagename' -Value "ThisShoudBeSecret" -Description "The Test Firewall Policy Package" -AllowDelete -PassThru | Register-PSFConfig
+Set-PSFConfig -Module 'FortigateManager' -Name 'pester.credentials' -Value $credentials -AllowDelete -PassThru | Register-PSFConfig
+Set-PSFConfig -Module 'FortigateManager' -Name 'pester.fqdn' -Value "myFortigateManager.com" -Description "The FQDN of the Fortinet Manager" -AllowDelete -PassThru | Register-PSFConfig
+```
 
 
 ## Limitations

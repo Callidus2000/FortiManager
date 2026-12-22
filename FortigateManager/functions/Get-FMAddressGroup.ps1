@@ -22,6 +22,9 @@
     Filter the result according to a set of criteria. For detailed help
     see about_FortigateManagerFilter
 
+    .PARAMETER Name
+    Shortcut for -Filter "name -eq $Name"
+
     .PARAMETER GetUsed
     Parameter description
 
@@ -45,6 +48,10 @@
 
     .PARAMETER NullHandler
     Parameter description
+
+    .PARAMETER LoggingLevel
+    On which level should die diagnostic Messages be logged?
+
 
     .PARAMETER EnableException
     If set to True, errors will throw an exception
@@ -80,12 +87,23 @@
         [System.Object[]]$Range,
         [parameter(mandatory = $false, ParameterSetName = "default")]
         [System.Object[]]$Sortings,
+        [parameter(mandatory = $false, ParameterSetName = "default", Position = 0)]
+        [String]$Name,
         [ValidateSet("Keep", "RemoveAttribute", "ClearContent")]
         [parameter(mandatory = $false, ParameterSetName = "default")]
         $NullHandler = "RemoveAttribute",
-
+        [string]$LoggingLevel,
         [bool]$EnableException = $true
     )
+    if ($Name) {
+        If ($Filter) {
+            $Filter += , "name -eq $Name"
+        }
+        else {
+            $Filter = "name -eq $Name"
+        }
+    }
+
     $Parameter = @{
         'attr'     = "$Attr"
         'fields'   = @($Fields)
@@ -106,6 +124,7 @@
         Parameter           = $Parameter
         Path                = "/pm/config/adom/$explicitADOM/obj/firewall/addrgrp"
     }
+    if (-not [string]::IsNullOrEmpty($LoggingLevel)) { $apiCallParameter.LoggingLevel = $LoggingLevel }
 
     $result = Invoke-FMAPI @apiCallParameter
     Write-PSFMessage "Result-Status: $($result.result.status)"

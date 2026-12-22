@@ -48,6 +48,13 @@
     compare ~\FortigateManager\en-us\strings.psd1
     Array of placeholder values.
 
+    .PARAMETER LoggingLevel
+    On which level should die diagnostic Messages be logged?
+    Defaults to PSFConfig "FortigateManager.Logging.Api"
+
+    .PARAMETER RevisionNote
+    The change note which should be saved for this revision, see about_RevisionNote
+
     .PARAMETER EnableException
     If set to true, inner exceptions will be rethrown. Otherwise the an empty result will be returned.
 
@@ -62,17 +69,27 @@
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
 
     param (
-        [parameter(Mandatory = $false)]
+        [parameter(ParameterSetName = "pathOnly")]
+        [parameter(ParameterSetName = "parameterOnly")]
+        [parameter(ParameterSetName = "pathAndParameter")]
         $Connection = (Get-FMLastConnection),
-        [parameter(Mandatory)]
+        [parameter(mandatory = $true, ParameterSetName = "pathOnly")]
+        [parameter(mandatory = $true, ParameterSetName = "pathAndParameter")]
         [string]$Path,
+        [parameter(mandatory = $true, ParameterSetName = "pathAndParameter")]
+        [parameter(mandatory = $true, ParameterSetName = "parameterOnly")]
         [Hashtable[]]$Parameter,
-        [parameter(Mandatory)]
+        [parameter(mandatory = $true)]
         [ValidateSet("get", "set", "add", "update", "delete", "clone", "exec", "move", "clone")]
         $Method,
         [bool]$EnableException = $true,
         [string]$LoggingAction = "Invoke-FMAPI",
-        [string[]]$LoggingActionValues = ""
+        [ValidateSet("Critical", "Important", "Output", "Host", "Significant", "VeryVerbose", "Verbose", "SomewhatVerbose", "System", "Debug", "InternalComment", "Warning")]
+        [string]$LoggingLevel = (Get-PSFConfigValue -FullName "FortigateManager.Logging.Api" -Fallback "Verbose"),
+        [string[]]$LoggingActionValues = "",
+        [int]$RetryCountOnEmptyResult = (Get-PSFConfigValue -FullName 'FortigateManager.Default.RetryCountForStatus'),
+        [timespan]$RetryWaitOnEmptyResult = (Get-PSFConfigValue -FullName 'FortigateManager.Default.RetryWaitForStatus'),
+        [string]$RevisionNote
     )
     if (-not $Connection) {
         Write-PSFMessage "Keine Connection als Parameter erhalten, frage die letzte ab"
@@ -82,12 +99,14 @@
             return
         }
     }
-    # $callingFunctionName=(Get-Variable MyInvocation -Scope 1).Value.MyCommand.Name
-    # Write-PSFMessage "API Wrapper called from $($pscmdlet |convertto-json)" -Level Host
-    # $callingFunctionName = (Get-PSCallStack | Select-Object FunctionName -Skip 1 -First 1).FunctionName
-    # $callingFunctionName = (Get-PSCallStack | Where-Object { $_.FunctionName -notlike '<*' } | Select-Object -ExpandProperty FunctionName -first 1 -skip 1) -replace '<.*>'
-    # Write-PSFMessage "API Wrapper called from $LoggingAction"
-    # $pscmdlet | convertto-json | set-clipboard
+    if ($connection.forti.ConnectionType -eq 'Manager' -and $Method -in @("set", "add", "update", "delete", "move", "clone")) {
+        Write-PSFMessage "Performing API call with change character, determin revisionNote"
+        $RevisionNote = Resolve-FMRevisionNote -RevisionNote $RevisionNote -EnableException $EnableException -Connection $Connection
+        if ($null -eq $RevisionNote) {
+            Stop-PSFFunction -Message "RevisionNote is needed, provide it for the API-Call or while locking the ADOM" -EnableException $EnableException
+            return
+        }
+    }
     $existingSession = $connection.forti.session
     $requestId = $connection.forti.requestId
     $connection.forti.requestId = $connection.forti.requestId + 1
@@ -101,24 +120,45 @@
             "id"      = $requestId
             "method"  = "$Method"
             "params"  = @(
-                @{
-                    # "data" = @($Parameter                    )
-                    "url" = "$Path"
-                }
+                # @{
+                #     # "data" = @($Parameter                    )
+                #     "url" = "$Path"
+                # }
             )
             "session" = $existingSession
             "verbose" = 1
         }
     }
+    if ($connection.forti.ConnectionType -eq 'Analyzer') {
+        $apiCallParameter.Body.jsonrpc = "2.0"
+    }
     if ($Parameter) {
         # $global:hubba = $apiCallParameter
-        $Parameter | ForEach-Object { $apiCallParameter.body.params[0] += $_ }
+        $Parameter | ForEach-Object {
+            $hashTableClone = $_ | ConvertTo-PSFHashtable
+            if ([string]::IsNullOrEmpty($hashTableClone.url)) { $hashTableClone.url = $Path }
+            $apiCallParameter.body.params += $hashTableClone
+        }
         # $apiCallParameter.body.params[0]+=$Parameter
     }
-
+    else {
+        # No parameter given, use only the $Path url
+        $apiCallParameter.body.params += @{}
+    }
+    if (-not [string]::IsNullOrEmpty($Path)) {
+        $apiCallParameter.body.params | ForEach-Object {
+            if ([string]::IsNullOrEmpty($_.url)) { $_.url = $Path }
+        }
+    }
+    if ([string]::IsNullOrEmpty($RevisionNote) -eq $false) {
+        Write-PSFMessage "Adding RevisionNote '$RevisionNote' to all parameters"
+        $apiCallParameter.body.params | ForEach-Object {
+            $_."revision note" = $RevisionNote
+        }
+    }
     # $apiCallParameter.Body.params[0].url=$Path
     # Invoke-PSFProtectedCommand -ActionString "APICall.$LoggingAction" -ActionStringValues $Url -Target $Url -ScriptBlock {
-    Invoke-PSFProtectedCommand -ActionString "APICall.$LoggingAction" -ActionStringValues $LoggingActionValues -ScriptBlock {
+    Invoke-PSFProtectedCommand -ActionString "APICall.$LoggingAction" -ActionStringValues (, $requestId + $LoggingActionValues) -ScriptBlock {
         $result = Invoke-ARAHRequest @apiCallParameter #-PagingHandler 'FM.PagingHandler'
         # if ($null -eq $result) {
         #     Stop-PSFFunction -Message "ADOM could not be locked" -EnableException $EnableException -AlwaysWarning
@@ -126,21 +166,22 @@
         # }
         # elseif (-not $EnableException) { return $true }
 
-        if ($null -eq $result) {
+        # if ($null -eq $result) {
+        if ([string]::IsNullOrEmpty($result)) {
             Stop-PSFFunction -Message "No Result delivered" -EnableException $true
             return $false
         }
-        $statusCode = $result.result.status.code
-        if ($statusCode -ne 0) {
-            # Write-PSFMessage -Level Warning "Could not get Lockstatus of ADOM $explicitADOM"
-            Stop-PSFFunction -Message "API-Error, statusCode: $statusCode, Message $($result.result.status.Message)" -EnableException $true -StepsUpward 3 #-AlwaysWarning
-            # Throw "API-Error, statusCode: $statusCode, Message $($result.result.status.Message)" #-EnableException $true -StepsUpward 3 #-AlwaysWarning
-            return
+        if ($connection.forti.ConnectionType -eq 'Manager') {
+            $statusCode = $result.result.status.code
+            if ($statusCode -ne 0) {
+                Stop-PSFFunction -Message "API-Error, statusCode: $statusCode, Message $($result.result.status.Message)" -EnableException $EnableException -StepsUpward 3 #-AlwaysWarning
+            }
         }
+        $connection.forti.lastApiAccessDate = Get-Date
         return $result
 
         # } -PSCmdlet $PSCmdlet  -EnableException $EnableException -Level (Get-PSFConfigValue -FullName "FortigateManager.Logging.Api" -Fallback "Verbose")
-    } -PSCmdlet $PSCmdlet  -EnableException $false -Level (Get-PSFConfigValue -FullName "FortigateManager.Logging.Api" -Fallback "Verbose")
+    } -PSCmdlet $PSCmdlet  -EnableException $false -Level $LoggingLevel -RetryCount $RetryCountOnEmptyResult -RetryWait $RetryWaitOnEmptyResult
     if ((Test-PSFFunctionInterrupt) -and $EnableException) {
         Throw "API-Error, statusCode: $statusCode, Message $($result.result.status.Message)" #-EnableException $true -StepsUpward 3 #-AlwaysWarning
     }

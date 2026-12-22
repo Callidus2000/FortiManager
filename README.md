@@ -97,7 +97,13 @@ To get a local copy up and running follow these simple steps.
 
 ### Prerequisites
 
-All prerequisites will be installed automatically.
+- Powershell 7.x (Core) (If possible get the latest version)  
+  Maybe it's working under 5.1, just did not test it
+- A Fortinet FortiManager Manager and HTTPS enable with JSON API enable for the user
+  - Go on WebGUI of your FortiManager, on System Settings
+  - Go `Administrators`
+  - Click on `Create New`  
+  - and create a new user and don't forget to enable `JSON API Access` to `Read-Write`
 
 ### Installation
 
@@ -112,6 +118,36 @@ The `AllowClobber` option is currently necessary because of an issue in the curr
 
 The module is a wrapper for the Fortinet FortiManager API. For getting started take a look at the integrated help of the included functions. As inspiration you can take a look at the use-cases which led to the development of this module.
 
+### Currently supported firewall object types (v2.0)
+The following types of objects can handled (the list is not exhaustive):
+
+| functionPrefix | `Get-FM*` | `New-FMObj*` | `Add-FM*` | `Update-FM*` | `Rename-FM*` | `Remove-FM*` |
+| ----------- | ----------- | ----------- | ----------- | ----------- | ----------- | ----------- |
+| Address | X | X | X | X | X | X |
+| AddressGroup | X | X | X | X | X | X | 
+| FirewallPolicy | X | X | X | X | * | X | 
+| FirewallService | X | X | X | X | * | | 
+| FirewallInterfaces | X | X | X | X | X | X | 
+| DeviceInfo | X |   |   |   |   |   | 
+| Task | X |   |   |   |   |   | 
+| Firewall Hitcounts | X |   |   |   |   |   | 
+| ADOM LockStatus | X |   |   |   |   |   | 
+
+An * in Rename means there is no specific function for it, you may use the `Update-FM*` to do it manually.
+
+### Additional Meta Functions
+- `Connect-FM` - Connects to an instance
+- `Disconnect-FM` - Disconnects
+- `Get-FMAdomLockStatus` - Check if the DOM is locked
+- `Lock-FMAdom` - Lock the ADOM for changes
+- `Publish-FMAdomChange` - Publish those changes (aka `save`)
+- `Unlock-FMAdom` - Unlock to make it available for change to other users
+- `Get-FMFirewallHitCount` - How many hits does which rule get?
+- `Move-FMFirewallPolicy` - Move a policy before/after another one
+- `Convert-FMIpAddressToMaskLength` - Converts a IP Subnet-Mask to a Mask Length
+- `Convert-FMSubnetMask` - Converts a subnet mask between long and short-version
+- `Invoke-FMAPI` - The magical black box which handles the API requests
+
 ## Use-Cases or Why was the module developed?
 ### Background
 Our company uses the Fortinet Manager for administration of 8 production firewalls. The policies were separated into 8 policy packages and no policy package was the same. In a refactoring project we created a new firewall design based on 
@@ -124,7 +160,7 @@ First task was to import 400 new address objects from Excel. The business requir
 * Login to the manager (**Connect-FM**)
 * Query existing addresses (**Get-FMAddress**) and address groups (**Get-FMADdressGroup**)
 * Create new objects for the API (**New-FMObjAddressGroup** and **New-FMObjAddress**) out of the excel file (Thanks to ImportExcel)
-* Lock the ADOM for writing (**Lock-FMAdom**)
+* Lock the ADOM for writing (**Lock-FMAdom**) - **Breaking Change in v2.0.0** Provide the default RevisionNote as a parameter
 * Add the new address objects to the ADOM (**Add-FMAddress** and **Add-FMAddressGroup**)
 * Save the changes (**Publish-FMAdomChange**)
 * Unlock the ADOM after work (**UnlockFMAdom**)
@@ -147,7 +183,10 @@ New plan:
   * The prior copied rules would target specific VDOMs
 
 ### Part three
-As the module has the ability to read/create/add Firewall policy rules, why not import the new global rules directly from excel? No problem, just had to implement the functions around Firewall Services (**Get/Add/Update-FMFirewallService**). Voila, every necessary task can be automated.
+As the module has the ability to read/create/add Firewall policy rules, why not import the new global rules directly from excel? No problem, just had to implement the functions around Firewall Services (**Get/Add/Update-FMFirewallService**). Voila, every necessary task can be automated. Firewall service groups can likewise be queried, added, and updated with **Get/Add/Update-FMFirewallServiceGroup**, using **New-FMObjFirewallServiceGroup** to build group objects.
+
+### Part four
+I needed detailed log access which is handled by a Forti Analyzer instance in our company. As the API structure is the same as for the manager I added the `Search-FMALog` function to this module in release v3.0.0.
 
 # Example code
 ```Powershell
@@ -166,7 +205,7 @@ foreach ($newAddress in $missingAddresses) {
     Write-PSFMessage -Level Host "Create address object: $newAddress"
     $newFMAddresses += New-FMObjAddress -Name "$newAddress" -Type ipmask -Subnet "$newAddress"  -Comment "Created ByScript"
 }
-Lock-FMAdom -Connection $connection
+Lock-FMAdom -Connection $connection -RevisionNote "Changes by API"
 try {
     $newFMAddresses | add-fmaddress -connection $connection
     Publish-FMAdomChange -Connection $connection
@@ -184,12 +223,17 @@ If you need an overview of the existing commands use
 # List available commands
 Get-Command -Module FortiManager
 ```
+Connect to an Analyzer instance and search the logs for a specific device, last 1 hour, only specific fields:
+```powershell
+$faCon = Connect-FM -Credential (Get-Secret 'FortiAnalyzer') -Url myanalyzer.mycompany.com -Adom 'root' -Type Analyzer
+$logResults=Search-FMALog -Device CompFW001 -Logtype traffic -Last ([timespan]::FromHours(1)) -Fields action,policyid,policyname,srcip,dstip
+```
 everything else is documented in the module itself.
 <!-- ROADMAP -->
 ## Roadmap
 New features will be added if any of my scripts need it ;-)
 
-Until V2.0.0 I cannot guarantee that no breaking change will occur as the development follows my internal DevOps need completely. Likewise I will not insert full documentation of all parameters as I don't have time for this copy&paste. Sorry.
+I cannot guarantee that no breaking change will occur as the development follows my internal DevOps need completely. Likewise I will not insert full documentation of all parameters as I don't have time for this copy&paste. Sorry. But major changes which classify as breaking changes will result in an increment of the major version. See [Changelog](FortigateManager\changelog.md) for information regarding breaking changes.
 
 See the [open issues](https://github.com/Callidus2000/FortiManager/issues) for a list of proposed features (and known issues).
 
@@ -211,8 +255,7 @@ Short stop:
 
 ## Limitations
 * The module works on the ADOM level as this is the only permission set I've been granted
-* Currently there exists no viable pester tests
-* Maybe there are some inconsitencies in the docs, which may result in a mere copy/paste marathon from my other projects
+* Maybe there are some inconsistencies in the docs, which may result in a mere copy/paste marathon from my other projects
 
 <!-- LICENSE -->
 ## License

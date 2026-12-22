@@ -26,6 +26,9 @@
     .PARAMETER Target
     The Policy-ID the policies should be moved before/after
 
+    .PARAMETER RevisionNote
+    The change note which should be saved for this revision, see about_RevisionNote
+
   	.PARAMETER EnableException
 	Should Exceptions been thrown?
 
@@ -54,6 +57,7 @@
         $Connection = (Get-FMLastConnection),
         [string]$ADOM,
         [parameter(mandatory = $true)]
+        [PSFramework.TabExpansion.PsfArgumentCompleterAttribute("FortigateManager.FirewallPackage")]
         [string]$Package,
         [parameter(mandatory = $true, ValueFromPipeline = $true, ValueFromPipelineByPropertyName = $true)]
         [Object[]]$PolicyID,
@@ -62,20 +66,22 @@
         [parameter(mandatory = $true)]
         [ValidateSet("before", "after")]
         [string]$Position,
+        [string]$RevisionNote,
         [bool]$EnableException = $true
     )
     begin {
         $policyList = @()
         $explicitADOM = Resolve-FMAdom -Connection $Connection -Adom $ADOM
         Write-PSFMessage "`$explicitADOM=$explicitADOM"
-        if ($Target -isnot [long]) {
+        if ($Target.PSObject.Properties.Match('policyid').Count -gt 0) {
             $Target = $Target.policyid
         }
     }
     process {
         $PolicyID | ForEach-Object {
             $id = $_
-            if ($id -isnot [long]) {
+            if ($id.PSObject.Properties.Match('policyid').Count -gt 0) {
+                Write-PSFMessage "Resolving PolicyID from object with name $($id.name)"
                 $id = $id.policyid
             }
             write-psfmessage "Adding To List: $id"
@@ -86,6 +92,7 @@
         $basePath = "/pm/config/adom/$explicitADOM/pkg/$Package/firewall/policy"
         $apiCallParameter = @{
             EnableException     = $EnableException
+            RevisionNote        = $RevisionNote
             Connection          = $Connection
             LoggingAction       = "Move-FMFirewallPolicy"
             LoggingActionValues = @(0, $Position, $Target, $explicitADOM, $Package)
