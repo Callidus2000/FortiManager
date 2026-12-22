@@ -73,14 +73,15 @@
         $policyList = @()
         $explicitADOM = Resolve-FMAdom -Connection $Connection -Adom $ADOM
         Write-PSFMessage "`$explicitADOM=$explicitADOM"
-        if ($Target -isnot [long]) {
+        if ($Target.PSObject.Properties.Match('policyid').Count -gt 0) {
             $Target = $Target.policyid
         }
     }
     process {
         $PolicyID | ForEach-Object {
             $id = $_
-            if ($id -isnot [long]) {
+            if ($id.PSObject.Properties.Match('policyid').Count -gt 0) {
+                Write-PSFMessage "Resolving PolicyID from object with name $($id.name)"
                 $id = $id.policyid
             }
             write-psfmessage "Adding To List: $id"
